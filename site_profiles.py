@@ -98,6 +98,28 @@ SITE_PROFILES: dict[str, SiteProfile] = {
         report_fields=("title", "author", "published_at", "content", "url"),
         notes="德国主站新闻文字内容采集，需识别付费墙/限制页并告警。",
     ),
+    "sharkninja_de": SiteProfile(
+        name="sharkninja_de",
+        domains=("sharkninja.de", "www.sharkninja.de"),
+        category="product_reviews",
+        country="DE",
+        default_strategy="heavy",
+        preferred_language="de-DE,de;q=0.9,en;q=0.7",
+        default_rate_rps=0.2,
+        default_concurrency=1,
+        max_items_per_run=200,
+        report_fields=(
+            "product_id",
+            "product_title",
+            "review_title",
+            "review_text",
+            "rating",
+            "author",
+            "review_date",
+            "source_url",
+        ),
+        notes="SharkNinja 德国站产品评论采集，评论由 Bazaarvoice 组件延迟加载。",
+    ),
 }
 
 

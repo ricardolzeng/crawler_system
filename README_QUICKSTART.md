@@ -48,6 +48,31 @@ python run_task.py --profile amazon_de --keyword "kaffeemaschine" --zipcode 1011
 python run_task.py --profile amazon_us --url "https://www.amazon.com/dp/XXXXXXXXXX"
 ```
 
+## 3.1 运行 SharkNinja 产品评论采集
+
+SharkNinja 德国站的评论区由 Bazaarvoice 延迟加载，网络慢时需要给脚本更长等待时间。
+
+```powershell
+python scripts\crawl_sharkninja_reviews.py --url "https://www.sharkninja.de/ninja-max-6-in-1-dual-zone-heissluftfritteuse-95-l/DZ400EU.html?dwvar_DZ400EU_color=515558" --review-wait-seconds 300
+```
+
+如果想看到浏览器窗口，便于确认评论区是否加载：
+
+```powershell
+python scripts\crawl_sharkninja_reviews.py --url "https://www.sharkninja.de/ninja-max-6-in-1-dual-zone-heissluftfritteuse-95-l/DZ400EU.html?dwvar_DZ400EU_color=515558" --review-wait-seconds 300 --headed
+```
+
+输出文件会生成在 `reports` 目录：
+
+- `sharkninja_reviews_*.jsonl`
+- `sharkninja_reviews_*.xlsx`
+- `sharkninja_reviews_*.docx`
+
+如果最终没有提取到评论，脚本会保存调试文件：
+
+- `data/sharkninja_reviews_debug.html`
+- `data/sharkninja_reviews_debug.png`
+
 ## 4. 使用公司商用 IP / 代理
 
 单个代理：

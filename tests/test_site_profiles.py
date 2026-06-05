@@ -10,6 +10,7 @@ def test_list_site_profiles_contains_business_targets():
     assert "amazon_de" in profiles
     assert "cnn" in profiles
     assert "bild" in profiles
+    assert "sharkninja_de" in profiles
 
 
 def test_amazon_us_defaults():
@@ -23,3 +24,4 @@ def test_amazon_us_defaults():
 def test_match_site_profile_by_url():
     assert match_site_profile("https://edition.cnn.com/world").name == "cnn"
     assert match_site_profile("https://www.bild.de/").name == "bild"
+    assert match_site_profile("https://www.sharkninja.de/products/DZ400EU.html").name == "sharkninja_de"
