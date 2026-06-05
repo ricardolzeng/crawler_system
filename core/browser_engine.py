@@ -12,7 +12,7 @@ from typing import Optional
 
 import nodriver as uc
 
-from config import CHROME_EXECUTABLE_PATH
+from config import CHROME_EXECUTABLE_PATH, get_chrome_path
 from anti_detect.stealth_js import STEALTH_SCRIPTS
 
 # 默认浏览器启动参数 — 消除自动化特征
@@ -60,8 +60,9 @@ class StealthBrowser:
         if proxy:
             browser_args.append(f"--proxy-server={proxy}")
 
+        chrome_path = CHROME_EXECUTABLE_PATH or get_chrome_path()
         self._browser = await uc.start(
-            browser_executable_path=CHROME_EXECUTABLE_PATH,
+            browser_executable_path=chrome_path,
             headless=self.headless,
             browser_args=browser_args,
         )
