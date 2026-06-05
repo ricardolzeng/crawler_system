@@ -1,0 +1,26 @@
+# TLS 指纹伪装（Windows 预编译轮子，直接 pip 安装）
+curl-cffi>=0.7.0
+
+# 浏览器反检测（需本机已安装 Chrome）
+nodriver>=0.35
+DrissionPage>=4.1.0
+playwright>=1.44.0
+playwright-stealth>=1.0.6
+
+# 自适应解析
+scrapling>=0.2.9
+fonttools>=4.53.0
+lxml>=5.2.0
+Pillow>=10.0.0
+
+# 验证码
+ddddocr>=1.4.11
+aiohttp>=3.9.0
+
+# 存储（纯本地，无需外部服务）
+pandas>=2.0.0
+
+# 工具
+loguru>=0.7.0
+pydantic>=2.0.0
+fake-useragent>=1.5.0
