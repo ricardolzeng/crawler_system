@@ -11,12 +11,17 @@ L4 极强: 浏览器 + 行为模拟 + 验证码解决
 
 import asyncio
 import sys
+import time
 from typing import Callable, Optional
 
 from loguru import logger
 
 from core.http_client import TLSClient
-from core.browser_engine import StealthBrowser
+from core.response_classifier import (
+    ResponseCategory,
+    ResponseSignal,
+    classify_response,
+)
 from anti_detect.behavior_sim import HumanBehaviorSimulator
 from proxy.proxy_pool import ProxyPool
 from scheduler.rate_limiter import RateLimiter
@@ -25,7 +30,8 @@ from parser.adaptive_parser import AdaptiveParser
 from storage.pipeline import DataPipeline
 from monitor.health_checker import HealthChecker
 from monitor.alert import AlertManager, AlertLevel
-from config import LOG_FILE, LOG_FORMAT, LOG_ROTATION, LOG_RETENTION
+from site_profiles import SiteProfile, get_site_profile, match_site_profile
+from config import LOG_FILE, LOG_FORMAT, LOG_ROTATION, LOG_RETENTION, MAX_CONCURRENCY
 
 # ── Loguru 日志配置 ──────────────────────────────────────────────────
 logger.remove()
@@ -54,11 +60,14 @@ class CrawlerOrchestrator:
     STRATEGY_MEDIUM = "medium"
     STRATEGY_HEAVY = "heavy"
     STRATEGY_ULTRA = "ultra"
+    STRATEGY_AUTO = "auto"
 
     def __init__(
         self,
         strategy: str = STRATEGY_MEDIUM,
         proxies: Optional[list[str]] = None,
+        site_profile: Optional[SiteProfile | str] = None,
+        max_concurrency: int = MAX_CONCURRENCY,
     ):
         """初始化爬虫编排器。
 
@@ -66,16 +75,24 @@ class CrawlerOrchestrator:
             strategy: 反爬策略级别。
             proxies: 初始代理列表。
         """
+        if isinstance(site_profile, str):
+            site_profile = get_site_profile(site_profile)
+        self.site_profile = site_profile
         self.strategy = strategy
         self.http_client = TLSClient()
-        self.browser_engine = StealthBrowser()
+        self.browser_engine = None
         self.behavior = HumanBehaviorSimulator()
         self.proxy_pool = ProxyPool(proxies=proxies or [])
-        self.rate_limiter = RateLimiter()
+        rate = site_profile.default_rate_rps if site_profile else None
+        self.rate_limiter = RateLimiter(rate=rate) if rate else RateLimiter()
+        self._semaphore = asyncio.Semaphore(
+            site_profile.default_concurrency if site_profile else max_concurrency
+        )
         self.pipeline = DataPipeline()
         self.health = HealthChecker()
         self.alert = AlertManager()
-        logger.info(f"爬虫编排器初始化完成，策略: {strategy}")
+        profile_name = site_profile.name if site_profile else "generic"
+        logger.info(f"爬虫编排器初始化完成，策略: {strategy}, 站点画像: {profile_name}")
 
     @smart_retry(max_retries=3, base_delay=2.0)
     async def fetch_page(self, url: str) -> str:
@@ -89,38 +106,133 @@ class CrawlerOrchestrator:
         """
         await self.rate_limiter.acquire()
 
-        if self.strategy in (self.STRATEGY_LIGHT, self.STRATEGY_MEDIUM):
-            proxy = None
-            if self.strategy == self.STRATEGY_MEDIUM:
-                proxy = await self.proxy_pool.get_best()
+        strategy = self._strategy_for_url(url)
+        if strategy == self.STRATEGY_AUTO:
             try:
-                resp = await self.http_client.get(url, proxy=proxy)
-                self.health.record_success()
-                return resp.text
-            except Exception as e:
-                self.health.record_failure()
-                if proxy:
-                    await self.proxy_pool.report_failure(proxy)
-                raise
+                return await self._fetch_http(url, use_proxy=self.proxy_pool.active_count > 0)
+            except RuntimeError as exc:
+                if "escalate_browser" not in str(exc):
+                    raise
+                logger.info(f"HTTP 模式触发升级浏览器: {url}")
+                return await self._fetch_browser(url)
 
-        else:  # HEAVY / ULTRA
-            proxy = await self.proxy_pool.get_best() if self.proxy_pool.active_count > 0 else None
-            browser = await self.browser_engine.create(proxy=proxy)
-            try:
-                page = await self.browser_engine.new_stealth_page(browser)
-                await page.get(url)
-                await self.behavior.human_scroll(page)
-                await self.behavior.random_delay(1, 3)
-                html = await page.content()
-                self.health.record_success()
+        if strategy in (self.STRATEGY_LIGHT, self.STRATEGY_MEDIUM):
+            return await self._fetch_http(url, use_proxy=strategy == self.STRATEGY_MEDIUM)
+
+        return await self._fetch_browser(url)
+
+    async def _fetch_http(self, url: str, use_proxy: bool = False) -> str:
+        """使用 curl_cffi 获取页面，并将响应分类信号反馈到调度器。"""
+        proxy = None
+        if use_proxy:
+            proxy = await self.proxy_pool.get_best()
+            if proxy is None and self.proxy_pool.total_count > 0:
+                self.alert.alert_proxy_exhausted()
+        start = time.monotonic()
+        signal_handled = False
+        try:
+            resp = await self.http_client.get(url, proxy=proxy)
+            elapsed = time.monotonic() - start
+            html = resp.text
+            signal = classify_response(
+                html,
+                status_code=getattr(resp, "status_code", 0) or 0,
+                url=url,
+            )
+            await self._handle_signal(url, signal, proxy=proxy, response_time=elapsed)
+            signal_handled = True
+            if signal.is_success:
                 return html
-            except Exception as e:
-                self.health.record_failure()
-                if proxy:
-                    await self.proxy_pool.report_failure(proxy)
-                raise
-            finally:
-                await browser.stop()
+            raise RuntimeError(
+                f"{signal.category.value}:{signal.reason}:"
+                f"{'escalate_browser' if signal.should_escalate_browser else 'retry'}"
+            )
+        except Exception:
+            if proxy and not signal_handled:
+                await self.proxy_pool.report_failure(proxy)
+            raise
+
+    async def _fetch_browser(self, url: str) -> str:
+        """使用浏览器模式获取页面，并做行为模拟和响应分类。"""
+        proxy = await self.proxy_pool.get_best() if self.proxy_pool.active_count > 0 else None
+        start = time.monotonic()
+        browser_engine = self._get_browser_engine()
+        browser = await browser_engine.create(proxy=proxy)
+        signal_handled = False
+        try:
+            page = await browser_engine.new_stealth_page(browser)
+            await page.get(url)
+            await self.behavior.human_scroll(page)
+            await self.behavior.random_delay(1, 3)
+            html = await page.content()
+            elapsed = time.monotonic() - start
+            signal = classify_response(html, status_code=200, url=url)
+            await self._handle_signal(url, signal, proxy=proxy, response_time=elapsed)
+            signal_handled = True
+            if signal.is_success:
+                return html
+            raise RuntimeError(f"{signal.category.value}:{signal.reason}")
+        except Exception:
+            if proxy and not signal_handled:
+                await self.proxy_pool.report_failure(proxy)
+            raise
+        finally:
+            await browser.stop()
+
+    def _get_browser_engine(self):
+        """惰性加载浏览器引擎，避免 HTTP-only 任务依赖浏览器库。"""
+        if self.browser_engine is None:
+            from core.browser_engine import StealthBrowser
+
+            self.browser_engine = StealthBrowser()
+        return self.browser_engine
+
+    async def _handle_signal(
+        self,
+        url: str,
+        signal: ResponseSignal,
+        proxy: Optional[str] = None,
+        response_time: float = 0.0,
+    ):
+        """将响应分类信号反馈给健康监控、代理池、告警和限速器。"""
+        if signal.is_success:
+            self.health.record_success(response_time=response_time)
+            if proxy:
+                await self.proxy_pool.report_success(proxy, response_time=response_time)
+            return
+
+        is_ban = signal.category in (
+            ResponseCategory.BLOCKED,
+            ResponseCategory.RATE_LIMITED,
+            ResponseCategory.CHALLENGE,
+        )
+        is_captcha = signal.category == ResponseCategory.CAPTCHA
+        self.health.record_failure(is_ban=is_ban, is_captcha=is_captcha)
+
+        if proxy and signal.should_rotate_proxy:
+            await self.proxy_pool.report_failure(proxy)
+
+        if signal.should_slow_down:
+            self.rate_limiter.rate = max(0.1, self.rate_limiter.rate * 0.5)
+            logger.warning(f"已降速至 {self.rate_limiter.rate:.2f} RPS: {signal.reason}")
+
+        if is_captcha:
+            self.alert.alert_captcha(url, captcha_type=signal.category.value)
+        elif is_ban:
+            self.alert.alert_ban(url, signal.status_code)
+        elif signal.category == ResponseCategory.EMPTY:
+            self.alert.alert(
+                f"页面为空或过短: {url}",
+                level=AlertLevel.WARNING,
+                dedup_key=f"empty:{url[:50]}",
+            )
+
+    def _strategy_for_url(self, url: str) -> str:
+        """按显式策略或站点画像选择策略。"""
+        if self.strategy != self.STRATEGY_AUTO:
+            return self.strategy
+        profile = self.site_profile or match_site_profile(url)
+        return profile.default_strategy if profile else self.STRATEGY_LIGHT
 
     async def run(
         self,
@@ -137,7 +249,7 @@ class CrawlerOrchestrator:
             成功爬取的数据列表。
         """
         logger.info(f"开始爬取 {len(urls)} 个 URL，策略: {self.strategy}")
-        tasks = [self._crawl_one(url, parse_func) for url in urls]
+        tasks = [self._crawl_one_limited(url, parse_func) for url in urls]
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         valid = []
@@ -150,6 +262,15 @@ class CrawlerOrchestrator:
         logger.info(f"爬取完成，成功 {len(valid)}/{len(urls)} 条")
         logger.info(f"健康状态: {self.health.summary()}")
         return valid
+
+    async def _crawl_one_limited(
+        self,
+        url: str,
+        parse_func: Callable[[AdaptiveParser], dict],
+    ) -> Optional[dict]:
+        """带并发限制的单 URL 任务包装。"""
+        async with self._semaphore:
+            return await self._crawl_one(url, parse_func)
 
     async def _crawl_one(
         self,
