@@ -3,11 +3,17 @@
 
 MDS = **MediaMarkt DE / Saturn**（MediaMarkt-Saturn 德国零售渠道）。
 
-旧电脑桌面上的循环任务已在本仓库重建为：
+## 推荐：转到 Windows 桌面本地跑
 
-- 产品清单：`config_files/cosori_mds_products.json`
-- 循环脚本：`scripts/cosori_mds_price_tracking.py`
-- 输出目录：`reports/`（CSV/Excel）+ `data/cosori_mds_latest.json` + `data/cosori_mds_price_history.jsonl`
+云端 IP 容易被 MediaMarkt 验证码拦截。请用 Cursor **Desktop 本地 Agent**，或双击：
+
+`scripts\run_cosori_mds_desktop.bat`
+
+本地任务提示词见：`scripts\LOCAL_DESKTOP_AGENT_PROMPT.md`
+
+桌面目标表（按已有格式更新）：
+- 优先：`%USERPROFILE%\Desktop\COSORI MDS Price Tracking.xlsx`
+- 找不到时会自动创建同名模板；请把你的原表覆盖/改成这个名字
 
 ## 怎么跑
 
@@ -15,28 +21,23 @@ MDS = **MediaMarkt DE / Saturn**（MediaMarkt-Saturn 德国零售渠道）。
 pip install -r requirements.txt
 playwright install chromium
 
-# 跑一轮（自动：Klarna → Idealo → MediaMarkt）
-python scripts\cosori_mds_price_tracking.py
+# 桌面本地：写回桌面 xlsx + 有头浏览器
+python scripts\cosori_mds_price_tracking.py --desktop-xlsx --headed
 
-# 每 60 分钟循环（适合挂机）
-python scripts\cosori_mds_price_tracking.py --source klarna --interval-minutes 60
-
-# 本机直连 MediaMarkt（有头浏览器，方便过验证码）
-python scripts\cosori_mds_price_tracking.py --source mediamarkt --headed
+# 每 60 分钟循环
+python scripts\cosori_mds_price_tracking.py --desktop-xlsx --headed --interval-minutes 60
 ```
 
-## 输出字段说明
+## 输出
 
-| 字段 | 含义 |
+- 桌面原表（若启用 `--desktop-xlsx`）
+- `reports/` 备份 CSV/Excel
+- `data/cosori_mds_latest.json` + `data/cosori_mds_price_history.jsonl`
+
+## 状态字段
+
+| status | 含义 |
 | --- | --- |
-| `sku` | COSORI 型号 |
-| `price_eur` | MediaMarkt/Saturn 当前挂价（欧元） |
-| `merchant` | 实际命中的商家名 |
-| `source` | 本轮用的数据源（klarna / idealo / mediamarkt） |
-| `status` | `ok` 有价；`not_listed` MDS 当前未挂价；`blocked` 被验证码拦截 |
-
-## 注意
-
-- 云端机房 IP 直连 `mediamarkt.de` / `idealo.de` 常被验证码拦截；默认用 Klarna Shopping 里的 MediaMarkt 商家报价更稳。
-- 本机 Windows（住宅网络）可用 `--source mediamarkt --headed` 直连商品页。
-- 增删监控型号：编辑 `config_files/cosori_mds_products.json` 即可。
+| `ok` | 拿到 MediaMarkt/Saturn 价格 |
+| `not_listed` | 当前未见 MDS 挂价 |
+| `blocked` | 被验证码/反爬拦截 |

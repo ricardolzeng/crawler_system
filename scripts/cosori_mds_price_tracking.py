@@ -14,6 +14,9 @@ COSORI MDS Price Tracking
   # 跑一轮（自动选可用数据源）
   python scripts/cosori_mds_price_tracking.py
 
+  # Windows 桌面：写回桌面已有 xlsx（推荐本地）
+  python scripts/cosori_mds_price_tracking.py --desktop-xlsx --headed
+
   # 强制用 Klarna，每 60 分钟循环，最多 24 次
   python scripts/cosori_mds_price_tracking.py --source klarna --interval-minutes 60 --max-runs 24
 
@@ -544,8 +547,13 @@ def append_history(records: list[dict], path: Path = HISTORY_JSONL) -> None:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def export_reports(records: list[dict], stamp: str) -> dict[str, Path]:
-    """导出 CSV / Excel / 最新快照 JSON。"""
+def export_reports(
+    records: list[dict],
+    stamp: str,
+    desktop_xlsx: Optional[str] = None,
+    write_desktop: bool = False,
+) -> dict[str, Path]:
+    """导出 CSV / Excel / 最新快照 JSON；可选写回桌面原表。"""
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -585,8 +593,31 @@ def export_reports(records: list[dict], stamp: str) -> dict[str, Path]:
     latest_json.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
     append_history(records)
 
+    outputs: dict[str, Path] = {
+        "csv": csv_path,
+        "xlsx": xlsx_path,
+        "latest_json": latest_json,
+        "latest_csv": latest_csv,
+    }
+
+    if write_desktop or desktop_xlsx:
+        # scripts/ 与当前文件同目录，直接按路径导入，避免包名问题
+        import importlib.util
+
+        updater_path = Path(__file__).resolve().parent / "desktop_xlsx_updater.py"
+        spec = importlib.util.spec_from_file_location("desktop_xlsx_updater", updater_path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"无法加载桌面更新模块: {updater_path}")
+        updater = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(updater)
+
+        target = updater.resolve_or_create_desktop_xlsx(desktop_xlsx or None)
+        updater.update_desktop_xlsx(records, target)
+        outputs["desktop_xlsx"] = target
+        logger.info(f"已同步桌面价格表: {target}")
+
     logger.info(f"已导出: {csv_path.name}, {xlsx_path.name}, {latest_json.name}")
-    return {"csv": csv_path, "xlsx": xlsx_path, "latest_json": latest_json, "latest_csv": latest_csv}
+    return outputs
 
 
 async def run_once(args: argparse.Namespace) -> list[dict]:
@@ -607,10 +638,16 @@ async def run_once(args: argparse.Namespace) -> list[dict]:
         await asyncio.sleep(args.delay)
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    export_reports(records, stamp)
+    export_reports(
+        records,
+        stamp,
+        desktop_xlsx=args.desktop_xlsx_path,
+        write_desktop=args.desktop_xlsx,
+    )
 
     ok = sum(1 for r in records if r.get("status") == "ok")
-    logger.info(f"本轮完成: 成功 {ok}/{len(records)}")
+    listed = sum(1 for r in records if r.get("status") == "not_listed")
+    logger.info(f"本轮完成: 有价 {ok}/{len(records)}，MDS未挂价 {listed}/{len(records)}")
     return records
 
 
@@ -632,6 +669,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-runs", type=int, default=0, help="循环最大次数，0=不限")
     p.add_argument("--delay", type=float, default=1.5, help="产品之间间隔秒数")
     p.add_argument("--headed", action="store_true", help="有头浏览器（方便人工过验证码）")
+    p.add_argument(
+        "--desktop-xlsx",
+        action="store_true",
+        help="把本轮结果写回 Windows 桌面的 COSORI MDS xlsx（按原表格式）",
+    )
+    p.add_argument(
+        "--desktop-xlsx-path",
+        default="",
+        help="显式指定桌面/任意路径的目标 xlsx；可与 --desktop-xlsx 联用",
+    )
     return p
 
 
