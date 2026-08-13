@@ -25,9 +25,11 @@ dist/
 Thumbs.db
 desktop.ini
 
-# Data / Logs
+# Data / Logs / Reports (保留产品配置文件)
 data/
+!config_files/
 logs/
+reports/
 *.log
 
 # Temp files

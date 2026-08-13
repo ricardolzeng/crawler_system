@@ -1,0 +1,61 @@
+{
+  "_comment": "COSORI MDS(=MediaMarkt DE / Saturn) 价格追踪目标清单。可按需增删。Created by Ricardo",
+  "retailer": "MediaMarkt DE / Saturn (MDS)",
+  "currency": "EUR",
+  "products": [
+    {
+      "sku": "CAF-TF101S-AEUR",
+      "name": "COSORI DualBlaze TwinFry 10L",
+      "mm_article_id": "2941058",
+      "mediamarkt_url": "https://www.mediamarkt.de/de/product/_cosori-caf-tf101s-aeur-heissluftfritteuse-2800-watt-schwarz-2941058.html",
+      "saturn_url": "https://www.saturn.de/de/product/_cosori-caf-tf101s-aeur-heissluftfritteuse-2800-watt-schwarz-2941058.html",
+      "klarna_url": "https://www.klarna.com/de/shopping/pl/cl81/3320113707/",
+      "idealo_url": "https://www.idealo.de/preisvergleich/OffersOfProduct/204564398_-caf-tf101s-aeur-cosori.html"
+    },
+    {
+      "sku": "CAF-DC602-KEUR",
+      "name": "COSORI Turbo Blaze 6.0L",
+      "mm_article_id": "2891869",
+      "mediamarkt_url": "https://www.mediamarkt.de/de/product/_cosori-caf-dc602-keur-turbo-blaze-60-liter-heissluftfritteuse-1725-watt-schwarz-2891869.html",
+      "saturn_url": "https://www.saturn.de/de/product/_cosori-caf-dc602-keur-turbo-blaze-60-liter-heissluftfritteuse-1725-watt-schwarz-2891869.html",
+      "klarna_url": "https://www.klarna.com/de/shopping/pl/cl81/3270703528/",
+      "idealo_url": "https://www.idealo.de/preisvergleich/OffersOfProduct/203473206_-caf-dc602-keur-cosori.html"
+    },
+    {
+      "sku": "CAF-DC123S-DDER",
+      "name": "COSORI Turbo Tower Pro Smart 10.8L",
+      "mm_article_id": "2979392",
+      "mediamarkt_url": "https://www.mediamarkt.de/de/product/_cosori-caf-dc1235-dder-turbo-tower-pro-smart-heissluftfritteuse-2630-watt-dunkelgraugold-2979392.html",
+      "saturn_url": "https://www.saturn.de/de/product/_cosori-caf-dc1235-dder-turbo-tower-pro-smart-heissluftfritteuse-2630-watt-dunkelgraugold-2979392.html",
+      "klarna_url": "https://www.klarna.com/de/shopping/pl/cl81/3405094270/",
+      "idealo_url": "https://www.idealo.de/preisvergleich/OffersOfProduct/206211271_-caf-dc123s-dder-cosori.html"
+    },
+    {
+      "sku": "CAF-DC121-ADER",
+      "name": "COSORI Turbo Tower 10.8L",
+      "mm_article_id": "",
+      "mediamarkt_url": "",
+      "saturn_url": "",
+      "klarna_url": "https://www.klarna.com/de/shopping/pl/cl81/3407141889/",
+      "idealo_url": ""
+    },
+    {
+      "sku": "CAF-SE601S-CEU",
+      "name": "COSORI ICONIC Single 6.2L",
+      "mm_article_id": "3028877",
+      "mediamarkt_url": "https://www.mediamarkt.de/de/product/_cosori-caf-se601s-ceu-iconictm-single-62l-heissluftfritteuse-3028877.html",
+      "saturn_url": "",
+      "klarna_url": "https://www.klarna.com/de/shopping/pl/cl81/3449087614/",
+      "idealo_url": ""
+    },
+    {
+      "sku": "CAF-TF801-CEUR",
+      "name": "COSORI TwinFry Compact 8.6L",
+      "mm_article_id": "3037346",
+      "mediamarkt_url": "https://www.mediamarkt.de/de/product/_cosori-caf-tf801-ceur-80-liter-twinfry-compact-heissluftfritteuse-3037346.html",
+      "saturn_url": "",
+      "klarna_url": "https://www.klarna.com/de/shopping/pl/cl81/3472212087/",
+      "idealo_url": ""
+    }
+  ]
+}
